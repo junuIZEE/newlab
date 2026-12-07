@@ -27,12 +27,13 @@ def create(course, source, template):
             number = max(numbers, default=0) + 1
             folder = course / f"Lab{number}"
             report = f"Lab-{number}-{course.name}.docx"
-            handout = source.name if source.name != report else "Handout-" + source.name
+            handout = source.name if template is None or source.name != report else "Handout-" + source.name
             downloaded = source.parent.resolve().is_relative_to((Path.home() / "Downloads").resolve())
             if downloaded:
                 original = source.lstat()
             shutil.copy2(source, stage / handout)
-            shutil.copy2(template, stage / report)
+            if template is not None:
+                shutil.copy2(template, stage / report)
             if os.path.lexists(folder):
                 raise ValueError(f"Destination already exists: {folder}")
             stage.rename(folder)
@@ -58,12 +59,11 @@ def prompt(message):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Create the next NUST lab with its handout and course report.")
+    parser = argparse.ArgumentParser(description="Create the next NUST lab with its handout and, for courses other than CN, a report template.")
     parser.add_argument("course", nargs="?", help="course folder name, e.g. DSA")
     parser.add_argument("file", nargs="?", type=Path, help="PDF or DOCX (default: newest in Downloads)")
     args = parser.parse_args()
     home = Path.home()
-    templates = home / "Templates/NUST"
     courses = {p.name.lower(): p for p in (home / "Documents/NUST").iterdir() if p.is_dir()}
     name = args.course
     if name is None:
@@ -72,10 +72,14 @@ def main():
     course = courses.get(name.lower())
     if course is None:
         raise ValueError(f"Unknown course: {name}")
-    expected = f"Lab-x-{course.name}.docx"
-    matches = [p for p in templates.iterdir() if p.name.lower() == expected.lower() and p.is_file()]
-    if len(matches) != 1:
-        raise ValueError(f"Expected one matching template: {templates / expected} (case-insensitive)")
+    template = None
+    if course.name.lower() != "cn":
+        templates = home / "Templates/NUST"
+        expected = f"Lab-x-{course.name}.docx"
+        matches = [p for p in templates.iterdir() if p.name.lower() == expected.lower() and p.is_file()]
+        if len(matches) != 1:
+            raise ValueError(f"Expected one matching template: {templates / expected} (case-insensitive)")
+        template = matches[0]
     source = args.file
     if args.course is None:
         answer = prompt("Handout path (Enter for newest download): ").strip()
@@ -92,7 +96,7 @@ def main():
     print(f"Handout: {source}", file=sys.stderr)
     if args.course is None and prompt(f"Create the next {course.name} lab? [y/N] ").lower() != "y":
         return
-    print(create(course, source, matches[0]))
+    print(create(course, source, template))
 
 
 if __name__ == "__main__":

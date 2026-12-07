@@ -37,3 +37,12 @@ with TemporaryDirectory() as temp:
         input="DSA\n\ny\n", text=True, env=env, check=True,
     )
     assert not source.exists()
+
+    cn = course.parent / "CN"
+    cn.mkdir()
+    handout = source.with_name("Lab-1-CN.docx")
+    handout.write_bytes(b"network lab")
+    subprocess.run([command[0], "cn"], env=env, check=True)
+    saved = cn / "Lab1" / handout.name
+    assert list(saved.parent.iterdir()) == [saved]
+    assert saved.read_bytes() == b"network lab" and not handout.exists()
