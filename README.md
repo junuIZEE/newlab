@@ -1,0 +1,35 @@
+# newlab
+
+Create the next numbered lab under `~/Documents/NUST/<course>` with the handout and a fresh copy of the course report template. Runs on Fedora with Python 3 and its standard library.
+
+## Use
+
+Search for **New NUST Lab** in Applications, or run one of these commands.
+
+```bash
+newlab                                   # Prompt for course and handout
+newlab DSA                               # Use the newest PDF or DOCX in Downloads
+newlab DBS "$HOME/Downloads/Lab 12.pdf"  # Use this specific handout
+```
+
+Interactive mode shows the selected file and waits for confirmation. With a course argument, the command creates the lab immediately and prints the destination. At the interactive path prompt, enter a path without shell quotes.
+
+## How it works
+
+1. The course must already exist in `~/Documents/NUST`. Course names and template matching are case-insensitive. For DSA the expected template is `~/Templates/NUST/Lab-x-DSA.docx`. To enable another course, place its matching template there.
+2. Automatic selection looks only at files directly inside `~/Downloads`, using modification time. Hidden files and Office lock files are skipped. An explicit path may point anywhere.
+3. The highest numbered Lab directory determines the next number. Lab9 and Lab11 produce Lab12. With no labs, numbering starts at Lab1.
+4. Both files are copied. The original handout stays in place. For DSA Lab12 the template copy is named `Lab-12-DSA.docx`. Its contents are preserved. If the handout has that same name, its copy gets a `Handout-` prefix.
+5. Concurrent launches lock the course directory while assigning numbers. The finished folder appears after both copies succeed.
+
+## Install on another Fedora machine
+
+From the project directory, with `~/.local/bin` on PATH, run the following. Keep the checkout in place because the command links to it.
+
+```bash
+mkdir -p ~/.local/bin ~/.local/share/applications
+ln -s "$PWD/newlab" ~/.local/bin/newlab
+install -m 644 newlab.desktop ~/.local/share/applications/
+```
+
+Run `python3 test_newlab.py` for a smoke test with temporary sample files.

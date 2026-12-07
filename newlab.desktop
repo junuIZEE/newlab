@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=New NUST Lab
+Comment=Create the next course lab with a handout and report
+Exec=bash -c "newlab; echo; read -r -p 'Press Enter to close.' reply"
+Icon=folder-new
+Terminal=true
+Categories=Education;

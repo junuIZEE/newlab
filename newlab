@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+import argparse
+import fcntl
+import os
+from pathlib import Path
+import re
+import shutil
+import sys
+from tempfile import TemporaryDirectory
+
+
+def document(path):
+    return (path.suffix.lower() in {".docx", ".pdf"}
+            and not path.name.startswith((".", "~$")) and path.is_file())
+
+
+def create(course, source, template):
+    with TemporaryDirectory(dir=course, prefix=".newlab-") as temp:
+        stage = Path(temp) / "lab"
+        stage.mkdir()
+        # Lock the course directory so two launches allocate distinct numbers.
+        fd = os.open(course, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            numbers = [int(p.name[3:]) for p in course.iterdir()
+                       if re.fullmatch(r"Lab[0-9]+", p.name) and p.is_dir()]
+            number = max(numbers, default=0) + 1
+            folder = course / f"Lab{number}"
+            report = f"Lab-{number}-{course.name}.docx"
+            handout = source.name if source.name != report else "Handout-" + source.name
+            shutil.copy2(source, stage / handout)
+            shutil.copy2(template, stage / report)
+            if os.path.lexists(folder):
+                raise ValueError(f"Destination already exists: {folder}")
+            stage.rename(folder)
+            return folder
+        finally:
+            os.close(fd)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Create the next NUST lab with its handout and course report.")
+    parser.add_argument("course", nargs="?", help="course folder name, e.g. DSA")
+    parser.add_argument("file", nargs="?", type=Path, help="PDF or DOCX (default: newest in Downloads)")
+    args = parser.parse_args()
+    home = Path.home()
+    templates = home / "Templates/NUST"
+    courses = {p.name.lower(): p for p in (home / "Documents/NUST").iterdir() if p.is_dir()}
+    name = args.course
+    if name is None:
+        print("Courses:", ", ".join(sorted(p.name for p in courses.values())))
+        name = input("Course: ").strip()
+    course = courses.get(name.lower())
+    if course is None:
+        raise ValueError(f"Unknown course: {name}")
+    expected = f"Lab-x-{course.name}.docx"
+    matches = [p for p in templates.iterdir() if p.name.lower() == expected.lower() and p.is_file()]
+    if len(matches) != 1:
+        raise ValueError(f"Expected one matching template: {templates / expected} (case-insensitive)")
+    source = args.file
+    if args.course is None:
+        answer = input("Handout path (Enter for newest download): ").strip()
+        source = Path(answer) if answer else None
+    if source is None:
+        downloads = home / "Downloads"
+        source = max((p for p in downloads.iterdir() if document(p)),
+                     key=lambda p: (p.stat().st_mtime_ns, p.name), default=None)
+        if source is None:
+            raise ValueError(f"No PDF or DOCX in {downloads}")
+    source = source.expanduser()
+    if not document(source):
+        raise ValueError(f"Expected an existing PDF or DOCX: {source}")
+    print(f"Handout: {source}", flush=True)
+    if args.course is None and input(f"Create the next {course.name} lab? [y/N] ").lower() != "y":
+        return
+    print(create(course, source, matches[0]))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (EOFError, KeyboardInterrupt):
+        sys.exit("Cancelled.")
+    except (OSError, ValueError) as error:
+        sys.exit(f"newlab: {error}")
