@@ -16,9 +16,13 @@ Interactive mode shows the selected file and waits for confirmation. With a cour
 
 With the Bash integration installed, a successful run takes your current terminal into the new lab. The Applications launcher leaves a Bash prompt open there too.
 
+## Solved reports
+
+DSA, DBS and CN automatically run the installed, signed-in Codex CLI after the handout is filed. Each run uses the course instructions in `prompts/`, model `gpt-6.1-terra` and low reasoning effort. Codex processes a working copy of the handout and, for DSA and DBS, the template. Review the generated file (for example `Lab12-DSA-solved.docx`) and add your screenshots. This requires network access and uses your Codex account. If generation fails, the command reports the error and the handout stays in the numbered lab.
+
 ## How it works
 
-1. The course must already exist in `~/Documents/NUST`. Course names and template matching are case-insensitive. For DSA the expected template is `~/Templates/NUST/Lab-x-DSA.docx`. CN labs contain only the handout. To enable another template-based course, place its matching template there.
+1. The course must already exist in `~/Documents/NUST`. Course names and template matching are case-insensitive. For DSA the expected template is `~/Templates/NUST/Lab-x-DSA.docx`. CN skips the report template. To enable another template-based course, place its matching template there.
 2. Automatic selection looks only at files directly inside `~/Downloads`, using modification time. Hidden files and Office lock files are skipped. An explicit path may point anywhere.
 3. The highest numbered Lab directory determines the next number. Lab9 and Lab11 produce Lab12. With no labs, numbering starts at Lab1.
 4. After the finished lab folder is in place, newlab removes the selected handout from Downloads. This also applies to explicit paths inside Downloads and its subfolders. Handouts selected elsewhere are copied. For DSA Lab12 the template copy is named `Lab-12-DSA.docx`. Its contents are preserved. If the handout has that same name, its copy gets a `Handout-` prefix.

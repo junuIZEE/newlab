@@ -15,7 +15,23 @@ with TemporaryDirectory() as temp:
     source.write_bytes(b"handout")
     command = [Path(__file__).resolve().with_name("newlab"), "dsa"]
     env = dict(os.environ, HOME=temp)
+    fake = home / "codex"
+    fake.write_text("""#!/usr/bin/env python3
+import sys
+from pathlib import Path
+from zipfile import ZipFile
+task = sys.stdin.read()
+assert 'gpt-6.1-terra' in sys.argv and 'model_reasoning_effort="low"' in sys.argv
+assert '# SCREENSHOT RULES' in task
+assert next(Path.cwd().glob('handout.*')).name in task
+assert Path('template.docx').exists() == ('Data Structures' in task)
+with ZipFile('solved.docx', 'w') as archive:
+    archive.writestr('word/document.xml', '<document/>')
+""")
+    fake.chmod(0o755)
+    env["PATH"] = temp + os.pathsep + env["PATH"]
     subprocess.run(command, env=env, check=True)
+    assert (course / "Lab12/Lab12-DSA-solved.docx").is_file()
     assert (course / "Lab12/handout.PDF").read_bytes() == b"handout"
     assert not source.exists()
     assert (course / "Lab12/Lab-12-DSA.docx").read_bytes() == template.read_bytes()
@@ -44,5 +60,9 @@ with TemporaryDirectory() as temp:
     handout.write_bytes(b"network lab")
     subprocess.run([command[0], "cn"], env=env, check=True)
     saved = cn / "Lab1" / handout.name
-    assert list(saved.parent.iterdir()) == [saved]
+    assert (saved.parent / "Lab1-CN-solved.docx").is_file()
     assert saved.read_bytes() == b"network lab" and not handout.exists()
+    fake.write_text("#!/bin/sh\nexit 1\n")
+    failed = subprocess.run([command[0], "cn", external], env=env)
+    assert failed.returncode and (cn / "Lab2/handout.PDF").is_file()
+    assert not (cn / "Lab2/Lab2-CN-solved.docx").exists()

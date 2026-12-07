@@ -5,7 +5,9 @@ import os
 from pathlib import Path
 import re
 import shutil
+import subprocess
 import sys
+from zipfile import BadZipFile, ZipFile
 from tempfile import TemporaryDirectory
 
 
@@ -48,9 +50,45 @@ def create(course, source, template):
                     pass
                 except OSError as error:
                     print(f"Lab created, but download cleanup failed: {error}", file=sys.stderr)
-            return folder
+            return folder / handout
         finally:
             os.close(fd)
+
+
+def solve(handout, course, template):
+    instructions = Path(__file__).resolve().parent / "prompts" / (course.upper() + ".md")
+    if not instructions.is_file():
+        return
+    folder = handout.parent
+    output = folder / f"{folder.name}-{course}-solved.docx"
+    if output == handout:
+        output = folder / f"{folder.name}-{course}-solved-report.docx"
+    with TemporaryDirectory() as temp:
+        work = Path(temp)
+        source = work / ("handout" + handout.suffix.lower())
+        shutil.copy2(handout, source)
+        task = instructions.read_text() + (
+            f"\nLocal files for {course} {folder.name}: read {source.name}, including its tables "
+            "and figures. Use local tools to create solved.docx in this directory. "
+            "Leave unknown student details as placeholders.\n"
+        )
+        if template is not None:
+            shutil.copy2(template, work / "template.docx")
+            task += "Use template.docx as the starting document.\n"
+        print(f"Generating {output.name} with Codex Terra…", file=sys.stderr)
+        subprocess.run(["codex", "exec", "--skip-git-repo-check", "--ephemeral",
+                        "--sandbox", "workspace-write", "--model", "gpt-6.1-terra",
+                        "-c", 'model_reasoning_effort="low"', "-"],
+                       cwd=work, input=task, text=True, stdout=sys.stderr, check=True)
+        report = work / "solved.docx"
+        with ZipFile(report) as archive:
+            if "word/document.xml" not in archive.namelist() or archive.testzip():
+                raise ValueError("Codex returned an invalid Word document")
+        with TemporaryDirectory(dir=folder) as staging:
+            staged = Path(staging) / "solved.docx"
+            shutil.copyfile(report, staged)
+            os.link(staged, output)
+        print(f"Solved report: {output}", file=sys.stderr)
 
 
 def prompt(message):
@@ -96,7 +134,12 @@ def main():
     print(f"Handout: {source}", file=sys.stderr)
     if args.course is None and prompt(f"Create the next {course.name} lab? [y/N] ").lower() != "y":
         return
-    print(create(course, source, template))
+    handout = create(course, source, template)
+    print(handout.parent, flush=True)
+    try:
+        solve(handout, course.name, template)
+    except (OSError, subprocess.CalledProcessError, BadZipFile, ValueError) as error:
+        sys.exit(f"Lab saved in {handout.parent}. Report generation failed: {error}")
 
 
 if __name__ == "__main__":
