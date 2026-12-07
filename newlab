@@ -28,11 +28,25 @@ def create(course, source, template):
             folder = course / f"Lab{number}"
             report = f"Lab-{number}-{course.name}.docx"
             handout = source.name if source.name != report else "Handout-" + source.name
+            downloaded = source.parent.resolve().is_relative_to((Path.home() / "Downloads").resolve())
+            if downloaded:
+                original = source.lstat()
             shutil.copy2(source, stage / handout)
             shutil.copy2(template, stage / report)
             if os.path.lexists(folder):
                 raise ValueError(f"Destination already exists: {folder}")
             stage.rename(folder)
+            if downloaded:
+                try:
+                    current = source.lstat()
+                    if os.path.samestat(original, current) and current.st_ctime_ns == original.st_ctime_ns:
+                        source.unlink()
+                    else:
+                        print(f"Download changed during copying; kept {source}", file=sys.stderr)
+                except FileNotFoundError:
+                    pass
+                except OSError as error:
+                    print(f"Lab created, but download cleanup failed: {error}", file=sys.stderr)
             return folder
         finally:
             os.close(fd)

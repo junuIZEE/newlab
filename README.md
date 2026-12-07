@@ -21,7 +21,7 @@ With the Bash integration installed, a successful run takes your current termina
 1. The course must already exist in `~/Documents/NUST`. Course names and template matching are case-insensitive. For DSA the expected template is `~/Templates/NUST/Lab-x-DSA.docx`. To enable another course, place its matching template there.
 2. Automatic selection looks only at files directly inside `~/Downloads`, using modification time. Hidden files and Office lock files are skipped. An explicit path may point anywhere.
 3. The highest numbered Lab directory determines the next number. Lab9 and Lab11 produce Lab12. With no labs, numbering starts at Lab1.
-4. Both files are copied. The original handout stays in place. For DSA Lab12 the template copy is named `Lab-12-DSA.docx`. Its contents are preserved. If the handout has that same name, its copy gets a `Handout-` prefix.
+4. After the finished lab folder is in place, newlab removes the selected handout from Downloads. This also applies to explicit paths inside Downloads and its subfolders. Handouts selected elsewhere are copied. For DSA Lab12 the template copy is named `Lab-12-DSA.docx`. Its contents are preserved. If the handout has that same name, its copy gets a `Handout-` prefix.
 5. Concurrent launches lock the course directory while assigning numbers. The finished folder appears after both copies succeed.
 
 ## Install on another Fedora machine
