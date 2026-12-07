@@ -14,6 +14,8 @@ newlab DBS "$HOME/Downloads/Lab 12.pdf"  # Use this specific handout
 
 Interactive mode shows the selected file and waits for confirmation. With a course argument, the command creates the lab immediately and prints the destination. At the interactive path prompt, enter a path without shell quotes.
 
+With the Bash integration installed, a successful run takes your current terminal into the new lab. The Applications launcher leaves a Bash prompt open there too.
+
 ## How it works
 
 1. The course must already exist in `~/Documents/NUST`. Course names and template matching are case-insensitive. For DSA the expected template is `~/Templates/NUST/Lab-x-DSA.docx`. To enable another course, place its matching template there.
@@ -27,8 +29,10 @@ Interactive mode shows the selected file and waits for confirmation. With a cour
 From the project directory, with `~/.local/bin` on PATH, run the following. Keep the checkout in place because the command links to it.
 
 ```bash
-mkdir -p ~/.local/bin ~/.local/share/applications
+mkdir -p ~/.local/bin ~/.local/share/applications ~/.bashrc.d
 ln -s "$PWD/newlab" ~/.local/bin/newlab
+ln -s "$PWD/newlab.bash" ~/.bashrc.d/newlab.bash
+source ~/.bashrc.d/newlab.bash
 install -m 644 newlab.desktop ~/.local/share/applications/
 ```
 

@@ -20,3 +20,9 @@ with TemporaryDirectory() as temp:
     assert (course / "Lab12/Lab-12-DSA.docx").read_bytes() == template.read_bytes()
     subprocess.run(command + [source], env=env, check=True)
     assert (course / "Lab13/handout.PDF").is_file()
+    env["PATH"] = str(command[0].parent) + os.pathsep + env["PATH"]
+    subprocess.run(
+        ["bash", "-ec", 'source "$1"; newlab; [[ $PWD == "$HOME/Documents/NUST/DSA/Lab14" ]]',
+         "bash", command[0].with_suffix(".bash")],
+        input="DSA\n\ny\n", text=True, env=env, check=True,
+    )
