@@ -16,7 +16,28 @@ def document(path):
             and not path.name.startswith((".", "~$")) and path.is_file())
 
 
+LAB = re.compile(r"(?<![A-Za-z])lab(?:oratory)?[\s_.:#-]*(?:no\.?|number)?[\s_.:#-]*(\d{1,3})(?!\d)", re.I)
+FOLDER = re.compile(r"Lab([0-9]+)(?: \(Lab [0-9]+\))?")  # "Lab6" or "Lab6 (Lab 5)"
+
+
+def lab_number(path):
+    """Lab number printed in the handout's first page, else in its file name, else None."""
+    try:
+        if path.suffix.lower() == ".docx":
+            with ZipFile(path) as archive:
+                xml = archive.read("word/document.xml").decode("utf-8", "ignore")
+            text = re.sub(r"<[^>]+>", "", xml.replace("</w:p>", "\n"))
+        else:  # needs pdftotext (poppler-utils); without it the file name is used
+            text = subprocess.run(["pdftotext", "-l", "2", path, "-"], capture_output=True,
+                                  text=True, timeout=30).stdout
+    except (OSError, BadZipFile, KeyError, subprocess.SubprocessError):
+        text = ""
+    found = LAB.search(text[:5000]) or LAB.search(path.stem)
+    return int(found[1]) if found else None
+
+
 def create(course, source, template):
+    wanted = lab_number(source)
     with TemporaryDirectory(dir=course, prefix=".newlab-") as temp:
         stage = Path(temp) / "lab"
         stage.mkdir()
@@ -24,10 +45,15 @@ def create(course, source, template):
         fd = os.open(course, os.O_RDONLY | os.O_DIRECTORY)
         try:
             fcntl.flock(fd, fcntl.LOCK_EX)
-            numbers = [int(p.name[3:]) for p in course.iterdir()
-                       if re.fullmatch(r"Lab[0-9]+", p.name) and p.is_dir()]
-            number = max(numbers, default=0) + 1
-            folder = course / f"Lab{number}"
+            used = {int(m[1]) for p in course.iterdir()
+                    if p.is_dir() and (m := FOLDER.fullmatch(p.name))}
+            if wanted is None:
+                wanted = max(used, default=0) + 1
+            number = wanted
+            while number in used:
+                number += 1
+            # A bumped lab keeps a tag with the number it should have had.
+            folder = course / (f"Lab{number}" + (f" (Lab {wanted})" if number != wanted else ""))
             report = f"Lab-{number}-{course.name}.docx"
             handout = source.name if template is None or source.name != report else "Handout-" + source.name
             downloaded = source.parent.resolve().is_relative_to((Path.home() / "Downloads").resolve())
@@ -69,15 +95,16 @@ def solve(handout, course, template, engine, tier):
     if not instructions.is_file():
         return
     folder = handout.parent
-    output = folder / f"{folder.name}-{course}-solved.docx"
+    lab = folder.name.split()[0]  # drop the " (Lab X)" tag
+    output = folder / f"{lab}-{course}-solved.docx"
     if output == handout:
-        output = folder / f"{folder.name}-{course}-solved-report.docx"
+        output = folder / f"{lab}-{course}-solved-report.docx"
     with TemporaryDirectory() as temp:
         work = Path(temp)
         source = work / ("handout" + handout.suffix.lower())
         shutil.copy2(handout, source)
         task = instructions.read_text() + (
-            f"\nLocal files for {course} {folder.name}: read {source.name}, including its tables "
+            f"\nLocal files for {course} {lab}: read {source.name}, including its tables "
             "and figures. Use local tools to create solved.docx in this directory. "
             "Leave unknown student details as placeholders.\n"
         )
@@ -112,13 +139,38 @@ def prompt(message):
     return input()
 
 
+def courses_root(home):
+    config = home / ".config/newlab/root"
+    return Path(config.read_text().strip()) if config.is_file() else home / "Documents/NUST"
+
+
+def set_root(home, argv):
+    """`newlab set [DIR]`: show or change the folder that holds the course folders."""
+    if len(argv) > 1:
+        raise ValueError("usage: newlab set [DIR]")
+    if argv:
+        path = (home / Path(argv[0]).expanduser()).resolve()  # relative paths start at home
+        path.mkdir(parents=True, exist_ok=True)
+        config = home / ".config/newlab/root"
+        config.parent.mkdir(parents=True, exist_ok=True)
+        config.write_text(f"{path}\n")
+    # stderr: the Bash wrapper treats any path on stdout as a folder to cd into.
+    print(f"Course folders live in: {courses_root(home)}", file=sys.stderr)
+
+
 def main():
-    parser = argparse.ArgumentParser(description="Create the next NUST lab with its handout and, for courses other than CN, a report template.")
+    if sys.argv[1:2] == ["set"]:
+        return set_root(Path.home(), sys.argv[2:])
+    parser = argparse.ArgumentParser(
+        description="Create a NUST lab with its handout and, for courses other than CN, a report template. "
+                    "`newlab set [DIR]` shows or changes the folder that holds the course folders.")
     parser.add_argument("course", nargs="?", help="course folder name, e.g. DSA")
     parser.add_argument("-f", "--file", type=Path, help="PDF or DOCX (default: newest in Downloads)")
     engine = parser.add_mutually_exclusive_group()
     engine.add_argument("-co", dest="engine", action="store_const", const="co", help="solve with Codex (default)")
     engine.add_argument("-cl", dest="engine", action="store_const", const="cl", help="solve with Claude")
+    engine.add_argument("-x", dest="engine", action="store_const", const="x",
+                        help="no solved report: only file the handout (tier flags are ignored)")
     tier = parser.add_mutually_exclusive_group()
     for level in ("low", "mid", "high"):
         tier.add_argument(f"-{level}", dest="tier", action="store_const", const=level,
@@ -127,14 +179,19 @@ def main():
     parser.set_defaults(engine="co", tier=None)
     args = parser.parse_args()
     home = Path.home()
-    courses = {p.name.lower(): p for p in (home / "Documents/NUST").iterdir() if p.is_dir()}
+    root = courses_root(home)
+    root.mkdir(parents=True, exist_ok=True)
+    courses = {p.name.lower(): p for p in root.iterdir() if p.is_dir()}
     name = args.course
     if name is None:
         print("Courses:", ", ".join(sorted(p.name for p in courses.values())), file=sys.stderr)
         name = prompt("Course: ").strip()
     course = courses.get(name.lower())
     if course is None:
-        raise ValueError(f"Unknown course: {name}")
+        # New course: its folder is made below, once the template check passes.
+        if name in {"", ".", ".."} or "/" in name:
+            raise ValueError(f"Invalid course name: {name!r}")
+        course = root / name
     template = None
     if course.name.lower() != "cn":
         templates = home / "Templates/NUST"
@@ -157,10 +214,15 @@ def main():
     if not document(source):
         raise ValueError(f"Expected an existing PDF or DOCX: {source}")
     print(f"Handout: {source}", file=sys.stderr)
-    if args.course is None and prompt(f"Create the next {course.name} lab? [y/N] ").lower() != "y":
+    if args.course is None and prompt(f"Create a new {course.name} lab? [y/N] ").lower() != "y":
         return
+    if not course.is_dir():
+        course.mkdir()
+        print(f"Created course folder: {course}", file=sys.stderr)
     handout = create(course, source, template)
     print(handout.parent, flush=True)
+    if args.engine == "x":
+        return
     try:
         solve(handout, course.name, template, args.engine, args.tier)
     except (OSError, subprocess.CalledProcessError, BadZipFile, ValueError) as error:

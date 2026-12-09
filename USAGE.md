@@ -14,7 +14,10 @@ newlab DSA -cl                   # solve with Claude (Sonnet low)
 newlab DSA -cl -high             # Claude Opus, medium effort
 newlab DSA -high -co             # Codex Astra, low effort (order doesn't matter)
 newlab DBS -mid -f ~/Desktop/Lab\ 4.pdf   # specific handout
+newlab DSA -x                    # file the handout only, no solved report
 newlab                           # interactive: asks for course and handout
+newlab set Documents/NUST        # where the course folders live (made if missing)
+newlab set                       # show where they live now
 ```
 
 ## Flags
@@ -23,11 +26,19 @@ newlab                           # interactive: asks for course and handout
 |------|---------|
 | `-co` | Solve with Codex. This is the default. |
 | `-cl` | Solve with Claude. |
+| `-x` | No solved report. Only makes the lab folder and moves the handout (and template) in. Tier flags are ignored. |
 | `-low` `-mid` `-high` | Tier preset. It picks the model and effort for the engine, as in the table below. |
 | `-f`, `--file <path>` | Handout to use. Default: the newest PDF or DOCX in `~/Downloads`. |
 | `-h`, `--help` | Show help. |
 
-`-co` and `-cl` can't be combined. Neither can two tiers.
+`-co`, `-cl` and `-x` are alternatives, so use at most one. Use at most one tier too.
+
+## Courses folder and lab numbers
+
+- `newlab set <dir>` stores the folder that holds your course folders. A relative path starts at your home folder, and the folder is made if missing. The default is `~/Documents/NUST`. Templates stay in `~/Templates/NUST`.
+- A course folder that doesn't exist yet is made on first use. It still needs its template, except CN.
+- The lab number is the first "Lab N" in the handout's first two pages, else in the file name. PDFs need `pdftotext` (poppler-utils) for the first part. If nothing is found, it is the highest existing lab plus one.
+- If that folder number is already taken, the number goes up until one is free, and the folder is tagged with the number it should have had: `Lab6 (Lab 5)`.
 
 ## Tiers
 

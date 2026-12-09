@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
+from zipfile import ZipFile
 
 with TemporaryDirectory() as temp:
     home = Path(temp)
@@ -90,3 +91,33 @@ with ZipFile('solved.docx', 'w') as archive:
         assert not source.exists()
     conflict = subprocess.run([command[0], "dsa", "-co", "-cl"], env=env, capture_output=True)
     assert conflict.returncode != 0
+
+    # -x only files the handout; the lab number comes from the file name or the document text.
+    downloads = source.parent
+    def file_lab(name, course_name, content=b"x"):
+        handout = downloads / name
+        handout.write_bytes(content) if isinstance(content, bytes) else content(handout)
+        subprocess.run([command[0], course_name, "-x"], env=env, check=True)
+        assert not handout.exists()
+    file_lab("Lab 30.pdf", "dsa")
+    assert (course / "Lab30/Lab 30.pdf").is_file() and (course / "Lab30/Lab-30-DSA.docx").is_file()
+    assert not list((course / "Lab30").glob("*solved*"))
+    file_lab("Lab 30 again.pdf", "dsa")
+    assert (course / "Lab31 (Lab 30)/Lab 30 again.pdf").is_file()
+    file_lab("Lab_30_third.pdf", "dsa")
+    assert (course / "Lab32 (Lab 30)").is_dir()
+    def docx(path):
+        with ZipFile(path, "w") as archive:
+            archive.writestr("word/document.xml", "<w:p><w:t>Lab</w:t><w:t> No. 7: Trees</w:t></w:p>")
+    file_lab("handout.docx", "cn", docx)
+    assert (cn / "Lab7/handout.docx").is_file()
+    file_lab("notes.PDF", "dsa")  # no number anywhere: next after the highest
+    assert (course / "Lab33/notes.PDF").is_file()
+
+    # `set` moves the course root, creating it; a new course folder is made on demand.
+    (home / "Templates/NUST/Lab-x-NEW.docx").write_bytes(b"t")
+    set_run = subprocess.run([command[0], "set", "Foo/Bar/"], env=env, capture_output=True, text=True, check=True)
+    assert (home / "Foo/Bar").is_dir() and set_run.stdout == ""
+    file_lab("Lab 2.pdf", "new")
+    assert (home / "Foo/Bar/new/Lab2/Lab 2.pdf").is_file()
+    assert subprocess.run([command[0], "../x", "-x"], env=env).returncode != 0
