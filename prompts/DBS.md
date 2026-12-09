@@ -3,6 +3,7 @@ You are helping me complete a Database Systems lab. I will attach a handout (PDF
 
 # INPUTS
 - Attached handout.
+- Device: Linux (Fedora, GNOME desktop). Use tools, commands and setup steps that work there; prefer Linux equivalents over Windows-only tools.
 - Name: [NAME] | Reg. No.: [ID] | Section: [SECTION]
 - DBMS and tool: [e.g., MySQL 8 + Workbench / Oracle 11g XE + SQL*Plus / PostgreSQL + pgAdmin / SQL Server + SSMS]. If blank, use what the handout implies and say so at the top.
 

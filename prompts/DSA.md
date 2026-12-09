@@ -3,6 +3,7 @@ You are helping me complete a Data Structures & Algorithms lab. I will attach a 
 
 # INPUTS
 - Attached handout.
+- Device: Linux (Fedora, GNOME desktop). Use tools, commands and setup steps that work there; prefer Linux equivalents over Windows-only tools.
 - Name: [NAME] | Reg. No.: [ID] | Section: [SECTION]
 - Language/IDE: [e.g., C++ / Dev-C++ or Code::Blocks]. If blank, use whatever the handout implies, otherwise C++.
 

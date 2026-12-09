@@ -3,6 +3,7 @@ You are helping me complete a Computer Networks lab. I will attach a handout (PD
 
 # INPUTS
 - Attached handout.
+- Device: Linux (Fedora, GNOME desktop). Use tools, commands and setup steps that work there; prefer Linux equivalents over Windows-only tools.
 - Name: [NAME] | Reg. No.: [ID] | Section: [SECTION]
 - Tool: [e.g., Cisco Packet Tracer 8.x / GNS3 / Mininet / Wireshark / real Linux terminal]. If blank, use what the handout implies and say so at the top.
 
