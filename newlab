@@ -118,8 +118,12 @@ def solve(handout, course, template, engine, tier):
                        "--sandbox", "workspace-write", "--model", model,
                        "-c", f'model_reasoning_effort="{effort}"', "-"]
         else:
+            # The handout is untrusted input: Bash runs sandboxed (writes only here, no network)
+            # and the run fails rather than falling back to an unconfined shell.
             command = ["claude", "-p", "--model", model, "--effort", effort,
                        "--permission-mode", "acceptEdits",
+                       "--settings", '{"sandbox": {"enabled": true, "failIfUnavailable": true,'
+                                     ' "allowUnsandboxedCommands": false}}',
                        "--allowedTools", "Read", "Write", "Edit", "Bash"]
         print(f"Generating {output.name} with {label}…", file=sys.stderr)
         subprocess.run(command, cwd=work, input=task, text=True, stdout=sys.stderr, check=True)
@@ -140,8 +144,10 @@ def prompt(message):
 
 
 def courses_root(home):
+    """The courses folder and whether it came from `newlab set` (an empty setting counts as unset)."""
     config = home / ".config/newlab/root"
-    return Path(config.read_text().strip()) if config.is_file() else home / "Documents/NUST"
+    saved = config.read_text().strip() if config.is_file() else ""
+    return (Path(saved), True) if saved else (home / "Documents/NUST", False)
 
 
 def set_root(home, argv):
@@ -155,7 +161,7 @@ def set_root(home, argv):
         config.parent.mkdir(parents=True, exist_ok=True)
         config.write_text(f"{path}\n")
     # stderr: the Bash wrapper treats any path on stdout as a folder to cd into.
-    print(f"Course folders live in: {courses_root(home)}", file=sys.stderr)
+    print(f"Course folders live in: {courses_root(home)[0]}", file=sys.stderr)
 
 
 def main():
@@ -179,7 +185,10 @@ def main():
     parser.set_defaults(engine="co", tier=None)
     args = parser.parse_args()
     home = Path.home()
-    root = courses_root(home)
+    root, saved = courses_root(home)
+    # A saved folder that vanished (e.g. an unmounted drive) must not be silently recreated.
+    if saved and not root.is_dir():
+        raise ValueError(f"Courses folder is missing: {root}. Reconnect it or run: newlab set DIR")
     root.mkdir(parents=True, exist_ok=True)
     courses = {p.name.lower(): p for p in root.iterdir() if p.is_dir()}
     name = args.course
@@ -197,9 +206,10 @@ def main():
         templates = home / "Templates/NUST"
         expected = f"Lab-x-{course.name}.docx"
         matches = [p for p in templates.iterdir() if p.name.lower() == expected.lower() and p.is_file()]
-        if len(matches) != 1:
+        if len(matches) == 1:
+            template = matches[0]
+        elif matches or args.engine != "x":  # -x files a handout alone when there is no template
             raise ValueError(f"Expected one matching template: {templates / expected} (case-insensitive)")
-        template = matches[0]
     source = args.file
     if args.course is None and source is None:
         answer = prompt("Handout path (Enter for newest download): ").strip()

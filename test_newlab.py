@@ -70,9 +70,9 @@ with ZipFile('solved.docx', 'w') as archive:
 
     # Flags work in any order; each case checks the model and effort the solver receives.
     for number, (flags, binary, expected) in enumerate([
-        (["-cl", "-mid", "dsa"], "claude", ["claude-sonnet-5-5", "high"]),
+        (["-cl", "-mid", "dsa"], "claude", ["claude-sonnet-5-5", "high", '"failIfUnavailable": true']),
         (["-high", "dsa", "-co"], "codex", ["gpt-6.2-astra", 'model_reasoning_effort="low"']),
-        (["dsa", "-cl", "-high"], "claude", ["claude-opus-5-5", "medium"]),
+        (["dsa", "-cl", "-high"], "claude", ["claude-opus-5-5", "medium", '"enabled": true']),
         (["-mid", "-co", "dsa"], "codex", ["gpt-6.2-sol", 'model_reasoning_effort="medium"']),
     ], start=15):
         fake = home / binary
@@ -80,7 +80,8 @@ with ZipFile('solved.docx', 'w') as archive:
 import sys
 from zipfile import ZipFile
 sys.stdin.read()
-assert all(item in sys.argv for item in {expected!r}), sys.argv
+assert all(any(item == arg or item in arg and arg.startswith('{{') for arg in sys.argv)
+           for item in {expected!r}), sys.argv
 with ZipFile('solved.docx', 'w') as archive:
     archive.writestr('word/document.xml', '<document/>')
 """)
@@ -121,3 +122,17 @@ with ZipFile('solved.docx', 'w') as archive:
     file_lab("Lab 2.pdf", "new")
     assert (home / "Foo/Bar/new/Lab2/Lab 2.pdf").is_file()
     assert subprocess.run([command[0], "../x", "-x"], env=env).returncode != 0
+
+    # -x files a handout for a course with no template; solving it still needs one.
+    file_lab("Lab 4.pdf", "SE")
+    assert sorted(p.name for p in (home / "Foo/Bar/SE/Lab4").iterdir()) == ["Lab 4.pdf"]
+    assert subprocess.run([command[0], "se", "-f", external], env=env).returncode != 0
+
+    # A saved courses folder that disappeared is an error, not silently recreated.
+    (home / "Foo/Bar").rename(home / "Foo/Unplugged")
+    missing = subprocess.run([command[0], "dsa", "-x", "-f", external], env=env, capture_output=True, text=True)
+    assert missing.returncode and "newlab set" in missing.stderr and not (home / "Foo/Bar").exists()
+    # An empty setting falls back to the default folder instead of the current directory.
+    (home / ".config/newlab/root").write_text("\n")
+    file_lab("Lab 40.pdf", "dsa")
+    assert (course / "Lab40/Lab 40.pdf").is_file()
