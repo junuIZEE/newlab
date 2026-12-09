@@ -55,7 +55,16 @@ def create(course, source, template):
             os.close(fd)
 
 
-def solve(handout, course, template):
+# engine -> tier -> (model, effort). Tier None is the default when no -low/-mid/-high is given.
+TIERS = {
+    "co": {None: ("gpt-6.1-terra", "low"), "low": ("gpt-6.1-terra", "medium"),
+           "mid": ("gpt-6.2-sol", "medium"), "high": ("gpt-6.2-astra", "low")},
+    "cl": {None: ("claude-sonnet-5-5", "low"), "low": ("claude-sonnet-5-5", "low"),
+           "mid": ("claude-sonnet-5-5", "high"), "high": ("claude-opus-5-5", "medium")},
+}
+
+
+def solve(handout, course, template, engine, tier):
     instructions = Path(__file__).resolve().parent / "prompts" / (course.upper() + ".md")
     if not instructions.is_file():
         return
@@ -75,15 +84,22 @@ def solve(handout, course, template):
         if template is not None:
             shutil.copy2(template, work / "template.docx")
             task += "Use template.docx as the starting document.\n"
-        print(f"Generating {output.name} with Codex Terra…", file=sys.stderr)
-        subprocess.run(["codex", "exec", "--skip-git-repo-check", "--ephemeral",
-                        "--sandbox", "workspace-write", "--model", "gpt-6.1-terra",
-                        "-c", 'model_reasoning_effort="low"', "-"],
-                       cwd=work, input=task, text=True, stdout=sys.stderr, check=True)
+        model, effort = TIERS[engine][tier]
+        label = f"{model} ({effort})"
+        if engine == "co":
+            command = ["codex", "exec", "--skip-git-repo-check", "--ephemeral",
+                       "--sandbox", "workspace-write", "--model", model,
+                       "-c", f'model_reasoning_effort="{effort}"', "-"]
+        else:
+            command = ["claude", "-p", "--model", model, "--effort", effort,
+                       "--permission-mode", "acceptEdits",
+                       "--allowedTools", "Read", "Write", "Edit", "Bash"]
+        print(f"Generating {output.name} with {label}…", file=sys.stderr)
+        subprocess.run(command, cwd=work, input=task, text=True, stdout=sys.stderr, check=True)
         report = work / "solved.docx"
         with ZipFile(report) as archive:
             if "word/document.xml" not in archive.namelist() or archive.testzip():
-                raise ValueError("Codex returned an invalid Word document")
+                raise ValueError(f"{label} returned an invalid Word document")
         with TemporaryDirectory(dir=folder) as staging:
             staged = Path(staging) / "solved.docx"
             shutil.copyfile(report, staged)
@@ -99,7 +115,16 @@ def prompt(message):
 def main():
     parser = argparse.ArgumentParser(description="Create the next NUST lab with its handout and, for courses other than CN, a report template.")
     parser.add_argument("course", nargs="?", help="course folder name, e.g. DSA")
-    parser.add_argument("file", nargs="?", type=Path, help="PDF or DOCX (default: newest in Downloads)")
+    parser.add_argument("-f", "--file", type=Path, help="PDF or DOCX (default: newest in Downloads)")
+    engine = parser.add_mutually_exclusive_group()
+    engine.add_argument("-co", dest="engine", action="store_const", const="co", help="solve with Codex (default)")
+    engine.add_argument("-cl", dest="engine", action="store_const", const="cl", help="solve with Claude")
+    tier = parser.add_mutually_exclusive_group()
+    for level in ("low", "mid", "high"):
+        tier.add_argument(f"-{level}", dest="tier", action="store_const", const=level,
+                          help=f"{level} tier: " + "; ".join(
+                              f"-{e} {TIERS[e][level][0]} {TIERS[e][level][1]}" for e in TIERS))
+    parser.set_defaults(engine="co", tier=None)
     args = parser.parse_args()
     home = Path.home()
     courses = {p.name.lower(): p for p in (home / "Documents/NUST").iterdir() if p.is_dir()}
@@ -119,7 +144,7 @@ def main():
             raise ValueError(f"Expected one matching template: {templates / expected} (case-insensitive)")
         template = matches[0]
     source = args.file
-    if args.course is None:
+    if args.course is None and source is None:
         answer = prompt("Handout path (Enter for newest download): ").strip()
         source = Path(answer) if answer else None
     if source is None:
@@ -137,7 +162,7 @@ def main():
     handout = create(course, source, template)
     print(handout.parent, flush=True)
     try:
-        solve(handout, course.name, template)
+        solve(handout, course.name, template, args.engine, args.tier)
     except (OSError, subprocess.CalledProcessError, BadZipFile, ValueError) as error:
         sys.exit(f"Lab saved in {handout.parent}. Report generation failed: {error}")
 

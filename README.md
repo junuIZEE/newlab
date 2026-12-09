@@ -9,8 +9,10 @@ Search for **New NUST Lab** in Applications, or run one of these commands.
 ```bash
 newlab                                   # Prompt for course and handout
 newlab DSA                               # Use the newest PDF or DOCX in Downloads
-newlab DBS "$HOME/Downloads/Lab 12.pdf"  # Use this specific handout
+newlab DBS -f "$HOME/Downloads/Lab 12.pdf"  # Use this specific handout
 ```
+
+Flags after the course can go in any order. The full list is in `USAGE.md`.
 
 Interactive mode shows the selected file and waits for confirmation. With a course argument, the command creates the lab immediately and prints the destination. At the interactive path prompt, enter a path without shell quotes.
 
@@ -18,7 +20,16 @@ With the Bash integration installed, a successful run takes your current termina
 
 ## Solved reports
 
-DSA, DBS and CN automatically run the installed, signed-in Codex CLI after the handout is filed. Each run uses the course instructions in `prompts/`, model `gpt-6.1-terra` and low reasoning effort. Codex processes a working copy of the handout and, for DSA and DBS, the template. Review the generated file (for example `Lab12-DSA-solved.docx`) and add your screenshots. This requires network access and uses your Codex account. If generation fails, the command reports the error and the handout stays in the numbered lab.
+DSA, DBS and CN automatically run a solver after the handout is filed. Each run uses the course instructions in `prompts/`, and the solver processes a working copy of the handout and, for DSA and DBS, the template. Review the generated file (for example `Lab12-DSA-solved.docx`) and add your screenshots. If generation fails, the command reports the error and the handout stays in the numbered lab.
+
+The solver defaults to the installed, signed-in Codex CLI (`gpt-6.1-terra`, low effort). Use `-cl` for Claude, and `-low`, `-mid` or `-high` to choose a model tier. See `USAGE.md` for all flags and tiers.
+
+```bash
+newlab DSA -cl -high   # Claude Opus, medium effort
+newlab DBS -mid -co    # Codex Sol, medium effort
+```
+
+The Claude engine runs the installed, signed-in Claude Code CLI (`claude -p`) with edit and Bash permissions. Its Bash access is not sandboxed, unlike Codex. It works in a temporary copy of the handout. Both engines need network access and use your own account.
 
 ## How it works
 

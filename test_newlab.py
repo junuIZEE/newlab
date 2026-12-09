@@ -37,13 +37,13 @@ with ZipFile('solved.docx', 'w') as archive:
     assert (course / "Lab12/Lab-12-DSA.docx").read_bytes() == template.read_bytes()
     external = home / "handout.PDF"
     external.write_bytes(b"external")
-    subprocess.run(command + [external], env=env, check=True)
+    subprocess.run(command + ["-f", external], env=env, check=True)
     assert (course / "Lab13/handout.PDF").is_file()
     assert external.read_bytes() == b"external"
     source.write_bytes(b"next")
     blocked = course / "Lab14"
     blocked.touch()
-    assert subprocess.run(command + [source], env=env).returncode != 0
+    assert subprocess.run(command + ["-f", source], env=env).returncode != 0
     assert source.read_bytes() == b"next"
     blocked.unlink()
     env["PATH"] = str(command[0].parent) + os.pathsep + env["PATH"]
@@ -63,6 +63,30 @@ with ZipFile('solved.docx', 'w') as archive:
     assert (saved.parent / "Lab1-CN-solved.docx").is_file()
     assert saved.read_bytes() == b"network lab" and not handout.exists()
     fake.write_text("#!/bin/sh\nexit 1\n")
-    failed = subprocess.run([command[0], "cn", external], env=env)
+    failed = subprocess.run([command[0], "cn", "-f", external], env=env)
     assert failed.returncode and (cn / "Lab2/handout.PDF").is_file()
     assert not (cn / "Lab2/Lab2-CN-solved.docx").exists()
+
+    # Flags work in any order; each case checks the model and effort the solver receives.
+    for number, (flags, binary, expected) in enumerate([
+        (["-cl", "-mid", "dsa"], "claude", ["claude-sonnet-5-5", "high"]),
+        (["-high", "dsa", "-co"], "codex", ["gpt-6.2-astra", 'model_reasoning_effort="low"']),
+        (["dsa", "-cl", "-high"], "claude", ["claude-opus-5-5", "medium"]),
+        (["-mid", "-co", "dsa"], "codex", ["gpt-6.2-sol", 'model_reasoning_effort="medium"']),
+    ], start=15):
+        fake = home / binary
+        fake.write_text(f"""#!/usr/bin/env python3
+import sys
+from zipfile import ZipFile
+sys.stdin.read()
+assert all(item in sys.argv for item in {expected!r}), sys.argv
+with ZipFile('solved.docx', 'w') as archive:
+    archive.writestr('word/document.xml', '<document/>')
+""")
+        fake.chmod(0o755)
+        source.write_bytes(b"tier")
+        subprocess.run([command[0], "-f", source, *flags], env=env, check=True)
+        assert (course / f"Lab{number}/Lab{number}-DSA-solved.docx").is_file()
+        assert not source.exists()
+    conflict = subprocess.run([command[0], "dsa", "-co", "-cl"], env=env, capture_output=True)
+    assert conflict.returncode != 0
